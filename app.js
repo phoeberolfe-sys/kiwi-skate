@@ -6,6 +6,21 @@
   'use strict';
 
   // ============================================================
+  // THEME-COLOR — match phone status bar to visible background
+  // ============================================================
+  const themeColorMeta = document.getElementById('theme-color-meta');
+  const THEME_DEFAULT = '#ffffff';
+  const THEME_OVERLAY = '#f0f4f8';
+
+  function updateThemeColor() {
+    const anyOpen = document.querySelector('.skill-detail-overlay.open, .workout-detail-overlay.open, .workout-builder-overlay.open, .skill-picker-overlay.open');
+    if (themeColorMeta) themeColorMeta.content = anyOpen ? THEME_OVERLAY : THEME_DEFAULT;
+  }
+
+  // Watch for overlay open/close via class changes
+  new MutationObserver(updateThemeColor).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+
+  // ============================================================
   // SUPABASE — Sync layer
   // ============================================================
   const SUPABASE_URL = 'https://xexjtcsdoipligkwigwt.supabase.co';
@@ -1295,9 +1310,9 @@
       }
     }
     const levelText = highestBadge ? highestBadge.name.replace(' Badge', '') : 'Getting Started';
-    const ICON_MASTERED = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent2)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`;
-    const ICON_WORKING = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent2)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
-    const ICON_BADGES = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent2)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"/></svg>`;
+    const ICON_MASTERED = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent2)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`;
+    const ICON_WORKING = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent2)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
+    const ICON_BADGES = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent2)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"/></svg>`;
 
     el.innerHTML = `
       <button class="student-header-menu" aria-label="Menu">

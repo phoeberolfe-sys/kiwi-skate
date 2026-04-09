@@ -96,6 +96,7 @@ html, body {
 .screen-scroll {
   height: 100%;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 20px 18px 28px;
   scrollbar-width: none;
 }
@@ -342,13 +343,16 @@ html, body {
 .student-header-metrics {
   display: flex;
   align-items: center;
-  gap: 34px;
-  margin-top: 30px;
+  gap: 20px;
+  margin-top: 24px;
 }
 .dsm-item {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+}
+.dsm-item svg {
+  flex-shrink: 0;
 }
 .dsm-val {
   font-size: var(--font-sm);
