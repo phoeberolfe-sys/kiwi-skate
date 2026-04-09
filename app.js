@@ -42,7 +42,7 @@
       if (changed) {
         // Re-render UI with synced data (don't call initSkills — would stack duplicate listeners)
         const st = loadSkillsState();
-        renderDashboard();
+        renderStudentHeader(); renderDashboard();
         renderWorkouts();
         updateSummaryCard(st);
         renderWorkingSection(st);
@@ -137,12 +137,7 @@
     if (saved.length === 0) {
       el.innerHTML = `
         <div class="workouts-empty">
-          <div class="workouts-empty-illustration">
-            <svg width="80" height="80" viewBox="0 0 80 80" fill="none">
-              <circle cx="40" cy="40" r="36" fill="var(--accent-soft)"/>
-              <text x="40" y="48" text-anchor="middle" font-size="36">⛸</text>
-            </svg>
-          </div>
+          <img class="workouts-empty-mascot" src="Kiwi Mascots/Kiwi-Leap.png" alt="Kiwi mascot" />
           <div class="workouts-empty-text">No workouts yet</div>
           <div class="workouts-empty-sub">Build a practice session to track your time on each skill</div>
           <button class="workouts-empty-cta" id="empty-new-workout" type="button">+ Create Workout</button>
@@ -151,16 +146,22 @@
       return;
     }
 
-    // Summary stats
-    const totalSessions = saved.length;
-    const totalMins = saved.reduce((s, w) => s + totalWorkoutMins(w.items), 0);
-    const avgMins = Math.round(totalMins / totalSessions);
-    let html = `
-      <div class="workouts-stats">
-        <div class="wstat"><span class="wstat-val">${totalSessions}</span><span class="wstat-lbl">Workouts</span></div>
-        <div class="wstat"><span class="wstat-val">${totalMins}</span><span class="wstat-lbl">Total Min</span></div>
-        <div class="wstat"><span class="wstat-val">${avgMins}</span><span class="wstat-lbl">Avg Min</span></div>
-      </div>`;
+    let html = '';
+
+    // Continue last workout
+    const lastWorkout = saved[0];
+    if (lastWorkout) {
+      const lwDate = new Date(lastWorkout.date).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' });
+      const lwMins = totalWorkoutMins(lastWorkout.items);
+      const lwSkills = lastWorkout.items.length;
+      html += `
+        <div class="workout-continue" data-workout-id="${lastWorkout.id}">
+          <span class="workout-continue-label">Continue Last Workout</span>
+          <div class="workout-continue-name">${lastWorkout.name}</div>
+          <div class="workout-continue-meta">${lwSkills} skill${lwSkills !== 1 ? 's' : ''} · ${lwMins} min · ${lwDate}</div>
+          <svg class="workout-continue-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+        </div>`;
+    }
 
     // Group by date
     const now = new Date();
@@ -180,14 +181,18 @@
       const dateStr = new Date(entry.date).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' });
       const totalMin = totalWorkoutMins(entry.items);
       const skillCount = entry.items.length;
+      const skillPreview = entry.items.slice(0, 3).map(i => i.skillName.split(/[:(]/)[0].trim()).join(', ');
       const STAR_FILLED = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
       const STAR_EMPTY  = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
       return `
         <div class="saved-workout-tile" data-workout-id="${entry.id}">
-          <button class="swt-star${entry.starred ? ' active' : ''}" data-workout-id="${entry.id}" type="button">${entry.starred ? STAR_FILLED : STAR_EMPTY}</button>
           <div class="swt-left">
-            <div class="swt-name">${entry.name}</div>
-            <div class="swt-meta">${skillCount} skill${skillCount !== 1 ? 's' : ''} · ${dateStr}</div>
+            <div class="swt-name">${entry.starred ? STAR_FILLED + ' ' : ''}${entry.name}</div>
+            <div class="swt-meta">
+              <span class="dw-meta-item"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--accent2)" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg> ${skillCount} skill${skillCount !== 1 ? 's' : ''}</span>
+              <span class="dw-meta-item"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--accent2)" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> ${dateStr}</span>
+            </div>
+            ${skillPreview ? `<div class="swt-skills">${skillPreview}${entry.items.length > 3 ? ' …' : ''}</div>` : ''}
           </div>
           <div class="swt-right">
             <span class="swt-dur-pill">${totalMin} min</span>
@@ -230,9 +235,9 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
         </button>
         <div class="wdo-title" id="wdo-title"></div>
-        <div class="wdo-actions">
-          <button class="wdo-edit-btn" id="wdo-edit">Edit</button>
-          <button class="wdo-delete-btn" id="wdo-delete">
+        <div class="wdo-header-actions">
+          <button class="wdo-header-edit" id="wdo-edit" type="button">Edit</button>
+          <button class="wdo-header-delete" id="wdo-delete" type="button">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
           </button>
         </div>
@@ -240,6 +245,19 @@
       <div class="wdo-scroll" id="wdo-scroll"></div>`;
     document.body.appendChild(overlay);
     overlay.querySelector('#wdo-close').addEventListener('click', () => overlay.classList.remove('open'));
+    overlay.querySelector('#wdo-edit').addEventListener('click', () => {
+      const saved = loadWorkouts();
+      const entry = saved.find(w => w.id === currentDetailId);
+      if (entry) openBuilder(entry);
+    });
+    overlay.querySelector('#wdo-delete').addEventListener('click', () => {
+      if (!confirm('Delete this workout?')) return;
+      const saved = loadWorkouts().filter(w => w.id !== currentDetailId);
+      saveWorkouts(saved);
+      overlay.classList.remove('open');
+      renderWorkouts();
+      renderStudentHeader(); renderDashboard();
+    });
   }
 
   let currentDetailId = null;
@@ -250,9 +268,17 @@
     const titleEl = document.getElementById('wdo-title');
     const scrollEl = document.getElementById('wdo-scroll');
     if (!overlay || !titleEl || !scrollEl) return;
-    titleEl.textContent = entry.name;
+    const STAR_TITLE = `<svg class="wdo-title-star" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+    titleEl.innerHTML = (entry.starred ? STAR_TITLE + ' ' : '') + entry.name;
     const dateStr = new Date(entry.date).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric' });
     const totalMin = totalWorkoutMins(entry.items);
+    const skillCount = entry.items.length;
+    const STAR_FILLED_SM = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+    const SKILLS_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--accent2)" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>`;
+    const CLOCK_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--accent2)" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
+    const CAL_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--accent2)" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`;
+    const CHEVRON_SM = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>`;
+
     const itemsHTML = entry.items.map((item, i) => {
       const badge = ALL_BADGES.find(b => b.id === item.badgeId);
       const badgeName = badge ? badge.name : (item.badgeId === '_custom' ? 'Custom Skills' : '');
@@ -264,12 +290,22 @@
             <div class="wdo-item-badge">${badgeName}</div>
           </div>
           <div class="wdo-item-dur">${item.minutes} min</div>
+          <span class="wdo-item-chevron">${CHEVRON_SM}</span>
         </div>`;
     }).join('');
+
     scrollEl.innerHTML = `
-      <div class="wdo-meta">${entry.items.length} skill${entry.items.length !== 1 ? 's' : ''} · ${totalMin} min · ${dateStr}</div>
+      <div class="wdo-hero">
+        <div class="wdo-hero-meta">
+          <span class="dw-meta-item">${SKILLS_ICON} ${skillCount} skill${skillCount !== 1 ? 's' : ''}</span>
+          <span class="dw-meta-item">${CLOCK_ICON} ${totalMin} min</span>
+          <span class="dw-meta-item">${CAL_ICON} ${dateStr}</span>
+        </div>
+      </div>
+      <div class="wdo-section-label">Skills</div>
       <div class="wdo-items">${itemsHTML}</div>`;
     scrollEl.onclick = e => {
+      // Skill item tap
       const item = e.target.closest('.wdo-item');
       if (item) {
         const badgeId = item.dataset.badgeId;
@@ -278,6 +314,7 @@
         showSkillDetail(badgeId, si && (si.startsWith('tp:') || si.startsWith('custom:')) ? si : +si, () => {
           overlay.classList.add('open');
         });
+        return;
       }
     };
     scrollEl.scrollTop = 0;
@@ -289,6 +326,7 @@
   // ============================================================
   let builderItems = []; // [{ badgeId, skillIdx, skillName, minutes }]
   let editingWorkoutId = null;
+  let builderStarred = false;
 
   function initWorkoutBuilder() {
     const overlay = document.createElement('div');
@@ -302,7 +340,12 @@
       </div>
       <div class="wb-scroll" id="wb-scroll">
         <div class="wb-name-section">
-          <input type="text" class="wb-name-input" id="wb-name-input" placeholder="Workout name" maxlength="60"/>
+          <div class="wb-name-row">
+            <input type="text" class="wb-name-input" id="wb-name-input" placeholder="Workout name" maxlength="60"/>
+            <button class="wb-star-toggle" id="wb-star-toggle" type="button" aria-label="Pin workout">
+              <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            </button>
+          </div>
         </div>
         <div class="wb-section-label">Skills in this workout</div>
         <div class="wb-items" id="wb-items"></div>
@@ -312,6 +355,11 @@
     overlay.querySelector('#wb-cancel').addEventListener('click', closeBuilder);
     overlay.querySelector('#wb-save').addEventListener('click', saveFromBuilder);
     overlay.querySelector('#wb-add-skill').addEventListener('click', openSkillPicker);
+    overlay.querySelector('#wb-star-toggle').addEventListener('click', () => {
+      builderStarred = !builderStarred;
+      const btn = document.getElementById('wb-star-toggle');
+      btn.classList.toggle('active', builderStarred);
+    });
   }
 
   function openBuilder(workoutEntry) {
@@ -319,15 +367,19 @@
     const overlay = document.getElementById('workout-builder-overlay');
     const nameInput = document.getElementById('wb-name-input');
     const titleEl = document.getElementById('wb-header-title');
+    const starBtn = document.getElementById('wb-star-toggle');
     if (workoutEntry) {
       titleEl.textContent = 'Edit Workout';
       nameInput.value = workoutEntry.name;
       builderItems = workoutEntry.items.map(i => ({ ...i }));
+      builderStarred = !!workoutEntry.starred;
     } else {
       titleEl.textContent = 'New Workout';
       nameInput.value = '';
       builderItems = [];
+      builderStarred = false;
     }
+    starBtn.classList.toggle('active', builderStarred);
     renderBuilderItems();
     overlay.classList.add('open');
     if (!workoutEntry) setTimeout(() => nameInput.focus(), 100);
@@ -360,9 +412,7 @@
             <div class="wb-item-badge">${badgeName}</div>
           </div>
           <div class="wb-item-time">
-            <button class="wb-time-adj" data-idx="${i}" data-delta="-1" type="button">-</button>
-            <span class="wb-time-val">${item.minutes}</span>
-            <button class="wb-time-adj" data-idx="${i}" data-delta="1" type="button">+</button>
+            <input type="number" class="wb-time-input" data-idx="${i}" value="${item.minutes}" min="1" max="999" inputmode="numeric" />
             <span class="wb-time-unit">min</span>
           </div>
           <button class="wb-item-remove" data-idx="${i}" type="button">
@@ -371,22 +421,33 @@
         </div>`;
     }).join('') + `<div class="wb-total">Total: ${totalMin} min</div>`;
 
-    // Delegated events for time adjust and remove
+    // Delegated events for time input and remove
     el.onclick = e => {
-      const adjBtn = e.target.closest('.wb-time-adj');
-      if (adjBtn) {
-        const idx = +adjBtn.dataset.idx;
-        const delta = +adjBtn.dataset.delta;
-        builderItems[idx].minutes = Math.max(1, builderItems[idx].minutes + delta);
-        renderBuilderItems();
-        return;
-      }
       const removeBtn = e.target.closest('.wb-item-remove');
       if (removeBtn) {
         builderItems.splice(+removeBtn.dataset.idx, 1);
         renderBuilderItems();
       }
     };
+    el.querySelectorAll('.wb-time-input').forEach(input => {
+      input.addEventListener('input', () => {
+        const idx = +input.dataset.idx;
+        const val = parseInt(input.value, 10);
+        builderItems[idx].minutes = val > 0 ? val : 1;
+        // Update total without re-rendering (avoids losing focus)
+        const totalEl = el.querySelector('.wb-total');
+        if (totalEl) totalEl.textContent = `Total: ${totalWorkoutMins(builderItems)} min`;
+      });
+      input.addEventListener('blur', () => {
+        const idx = +input.dataset.idx;
+        if (!builderItems[idx].minutes || builderItems[idx].minutes < 1) {
+          builderItems[idx].minutes = 1;
+          input.value = 1;
+        }
+        const totalEl = el.querySelector('.wb-total');
+        if (totalEl) totalEl.textContent = `Total: ${totalWorkoutMins(builderItems)} min`;
+      });
+    });
 
     // Touch drag reorder
     el.querySelectorAll('.wb-item-drag').forEach(handle => {
@@ -462,6 +523,7 @@
         saved[idx].name = name;
         saved[idx].items = builderItems.map(i => ({ ...i }));
         saved[idx].date = new Date().toISOString();
+        saved[idx].starred = builderStarred;
       }
     } else {
       saved.unshift({
@@ -469,12 +531,13 @@
         name,
         date: new Date().toISOString(),
         items: builderItems.map(i => ({ ...i })),
+        starred: builderStarred,
       });
     }
     saveWorkouts(saved);
     closeBuilder();
     renderWorkouts();
-    renderDashboard();
+    renderStudentHeader(); renderDashboard();
     // If we were in detail view, close it too
     document.getElementById('workout-detail-overlay').classList.remove('open');
   }
@@ -612,16 +675,15 @@
     initSkillPicker();
     renderWorkouts();
 
-    // List click — star toggle or open detail
+    // List click — continue card or open detail
     const el = document.getElementById('workouts-list');
     if (el) {
       el.addEventListener('click', e => {
-        const starBtn = e.target.closest('.swt-star');
-        if (starBtn) {
-          const id = +starBtn.dataset.workoutId;
-          const saved = loadWorkouts();
-          const entry = saved.find(w => w.id === id);
-          if (entry) { entry.starred = !entry.starred; saveWorkouts(saved); renderWorkouts(); renderDashboard(); }
+        const cont = e.target.closest('.workout-continue');
+        if (cont) {
+          const id = +cont.dataset.workoutId;
+          const entry = loadWorkouts().find(w => w.id === id);
+          if (entry) showWorkoutDetail(entry);
           return;
         }
         const tile = e.target.closest('.saved-workout-tile');
@@ -637,22 +699,7 @@
     const newBtn = document.getElementById('btn-new-workout');
     if (newBtn) newBtn.addEventListener('click', () => openBuilder(null));
 
-    // Edit button in detail
-    document.getElementById('wdo-edit').addEventListener('click', () => {
-      const saved = loadWorkouts();
-      const entry = saved.find(w => w.id === currentDetailId);
-      if (entry) openBuilder(entry);
-    });
-
-    // Delete button in detail
-    document.getElementById('wdo-delete').addEventListener('click', () => {
-      if (!confirm('Delete this workout?')) return;
-      const saved = loadWorkouts().filter(w => w.id !== currentDetailId);
-      saveWorkouts(saved);
-      document.getElementById('workout-detail-overlay').classList.remove('open');
-      renderWorkouts();
-      renderDashboard();
-    });
+    // Edit & Delete buttons are in the static header, bound in initWorkoutDetail
   }
 
   // ============================================================
@@ -889,22 +936,21 @@
   // Flat list for quick lookups
   const ALL_BADGES = SKILL_GROUPS.flatMap(g => g.badges);
 
-  // Per-badge accent colours for visual variety
-  const BADGE_COLORS = {
-    beginner:   { bg: '#e8f5e9', fg: '#2e7d32', bar: '#4caf50' },
-    elementary: { bg: '#e0f2f1', fg: '#00695c', bar: '#26a69a' },
-    basic:      { bg: '#e3f2fd', fg: '#1565c0', bar: '#42a5f5' },
-    novice1:    { bg: '#fff8e1', fg: '#f57f17', bar: '#ffca28' },
-    novice2:    { bg: '#fff3e0', fg: '#e65100', bar: '#ffa726' },
-    advanced:   { bg: '#fce4ec', fg: '#c62828', bar: '#ef5350' },
-    figure1:    { bg: '#ede7f6', fg: '#4527a0', bar: '#7e57c2' },
-    figure2:    { bg: '#f3e5f5', fg: '#7b1fa2', bar: '#ab47bc' },
-    figure3:    { bg: '#e8eaf6', fg: '#283593', bar: '#5c6bc0' },
-    figure4:    { bg: '#e0f7fa', fg: '#00838f', bar: '#26c6da' },
-    fs1:        { bg: '#fff8e1', fg: '#f9a825', bar: '#ffee58' },
-    fs2:        { bg: '#f1f8e9', fg: '#558b2f', bar: '#9ccc65' },
-    fs3:        { bg: '#fce4ec', fg: '#ad1457', bar: '#ec407a' },
+  // Group-based colours (3 groups instead of 13 individual)
+  const GROUP_COLORS = {
+    'General Badges':      { color: '#5b6abf', soft: 'rgba(91, 106, 191, 0.10)' },
+    'Figure Badges':       { color: '#5eb8a8', soft: 'rgba(94, 184, 168, 0.10)' },
+    'Free Skating Badges': { color: '#d4a55a', soft: 'rgba(212, 165, 90, 0.10)' },
   };
+
+  // Build a lookup: badgeId → { color, soft, level }
+  const BADGE_META = {};
+  SKILL_GROUPS.forEach(group => {
+    const gc = GROUP_COLORS[group.label] || GROUP_COLORS['General Badges'];
+    group.badges.forEach((badge, i) => {
+      BADGE_META[badge.id] = { color: gc.color, soft: gc.soft, level: i + 1 };
+    });
+  });
 
   // ============================================================
   // SKILLS — STATE (localStorage)
@@ -975,6 +1021,17 @@
     if (all[key].length === 0) delete all[key];
     saveAllNotes(all);
   }
+  function editSkillNote(badgeId, idx, noteId, newText) {
+    const all = loadAllNotes();
+    const key = notesKey(badgeId, idx);
+    if (!all[key]) return;
+    const note = all[key].find(n => n.id === noteId);
+    if (note) {
+      note.text = newText;
+      note.date = new Date().toISOString();
+    }
+    saveAllNotes(all);
+  }
 
   // ============================================================
   // SKILLS — CUSTOM SKILLS (localStorage)
@@ -1003,15 +1060,28 @@
   // SKILLS — BUILD HTML
   // ============================================================
   function buildSkillRowHTML(badgeId, idx, skillName, state) {
-    const { stars, working } = getSkillData(state, badgeId, idx);
+    const data = getSkillData(state, badgeId, idx);
+    const { stars, working } = data;
     const miniStars = [1, 2, 3].map(n =>
       `<span class="sk-mini-star${stars >= n ? ' filled' : ''}">★</span>`
     ).join('');
     const allFilled = stars === 3;
+    const notes = getSkillNotes(badgeId, idx);
+    let subLine = '';
+    if (allFilled && data.masteredAt) {
+      const mDate = new Date(data.masteredAt).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' });
+      subLine = `<span class="sk-sub sk-mastered-date">Mastered ${mDate}</span>`;
+    } else if (notes.length > 0) {
+      const preview = notes[0].text.slice(0, 40) + (notes[0].text.length > 40 ? '…' : '');
+      subLine = `<span class="sk-sub">${preview}</span>`;
+    }
     return `
       <div class="skill-row${working ? ' is-working' : ''}${allFilled ? ' is-mastered' : ''}" data-badge="${badgeId}" data-skill="${idx}">
         <div class="sk-tap-area">
-          <span class="sk-name">${skillName}</span>
+          <div class="sk-name-col">
+            <span class="sk-name">${skillName}</span>
+            ${subLine}
+          </div>
           <div class="sk-indicators">
             <span class="sk-mini-stars">${miniStars}</span>
             <span class="sk-bookmark${working ? ' active' : ''}">${BOOKMARK_SVG}</span>
@@ -1039,31 +1109,38 @@
     return badge.skills.filter((_, i) => getSkillData(state, badge.id, i).stars === 3).length;
   }
 
+  function buildLevelIcon(level, color) {
+    return `<svg width="48" height="48" viewBox="0 0 48 48" fill="none">
+      <path d="M24 4 L42 14 V34 L24 44 L6 34 V14 Z" fill="${color}" opacity="0.12" stroke="${color}" stroke-width="1.5"/>
+      <text x="24" y="30" text-anchor="middle" font-size="18" font-weight="700" fill="${color}" font-family="'Poppins','Inter',sans-serif">${level}</text>
+    </svg>`;
+  }
+
   function buildBadgeSectionHTML(badge, state, collapseState) {
     const mastered = countMastered(badge, state);
     const total    = badge.skills.length;
     const expanded = collapseState[badge.id] !== true;
     const allDone  = mastered === total;
     const pct      = total > 0 ? Math.round((mastered / total) * 100) : 0;
-    const c        = BADGE_COLORS[badge.id] || { bg: 'var(--accent-soft)', fg: 'var(--accent)', bar: 'var(--accent)' };
+    const meta     = BADGE_META[badge.id] || { color: 'var(--accent)', soft: 'var(--accent-soft)', level: 1 };
     const skillsHTML = badge.skills.map((s, i) => buildSkillRowHTML(badge.id, i, s, state)).join('');
     const tpSkills = badge.tpSkills || [];
     const tpHTML = tpSkills.length > 0
       ? `<div class="tp-divider">Teaching Progression</div>` + tpSkills.map((s, i) => buildTPSkillRowHTML(badge.id, i, s, state)).join('')
       : '';
     return `
-      <div class="badge-section${expanded ? ' expanded' : ''}" data-badge-id="${badge.id}" style="background:${c.bg}">
+      <div class="badge-section${expanded ? ' expanded' : ''}${allDone ? ' badge-complete' : ''}" data-badge-id="${badge.id}" style="${allDone ? `background:${meta.soft}; border-color: transparent;` : ''}">
         <button class="badge-header" type="button">
           <div class="badge-header-left">
-            <span class="badge-icon-wrap" style="background:rgba(255,255,255,0.6);font-size:22px">${badge.icon}</span>
+            <span class="badge-icon-wrap">${buildLevelIcon(meta.level, meta.color)}</span>
             <div class="badge-meta">
               <span class="badge-name-text">${badge.name}</span>
-              <div class="badge-bar-wrap"><div class="badge-bar" style="width:${pct}%;background:${c.bar}"></div></div>
+              <div class="badge-bar-wrap"><div class="badge-bar" style="width:${pct}%;background:${meta.color}"></div></div>
               <span class="badge-progress-sub" id="bsub-${badge.id}">${mastered} of ${total} mastered</span>
             </div>
           </div>
           <div class="badge-header-right">
-            <span class="badge-pill${allDone ? ' pill-done' : ''}" id="bpill-${badge.id}" style="${!allDone ? `background:${c.bg};color:${c.fg}` : ''}">${allDone ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' : `${mastered}/${total}`}</span>
+            <span class="badge-pill${allDone ? ' pill-done' : ''}" id="bpill-${badge.id}" style="${!allDone ? `background:${meta.soft};color:${meta.color}` : ''}">${allDone ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' : `${mastered}/${total}`}</span>
             <svg class="badge-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
           </div>
         </button>
@@ -1090,17 +1167,13 @@
     const el = document.getElementById('skills-summary');
     if (!el) return;
     el.innerHTML = `
-      <div class="ss-top">
+      <div class="ss-content">
         <span class="ss-label">Overall Progress</span>
         <span class="ss-frac">${pct}<span class="ss-total">%</span></span>
+        <div class="progress-bar-wrap"><div class="progress-bar" style="width:${pct}%"></div></div>
+        <div class="ss-sub">${mastered} of ${total} skills mastered</div>
       </div>
-      <div class="progress-bar-wrap"><div class="progress-bar" style="width:${pct}%"></div></div>
-      <div class="ss-sub">${mastered} of ${total} skills mastered</div>
-      <div class="ss-stats">
-        <div class="ss-stat ss-stat-mastered"><span class="ss-stat-icon">&#9733;</span><span class="ss-stat-val">${mastered}</span><span class="ss-stat-lbl">Mastered</span></div>
-        <div class="ss-stat ss-stat-progress"><span class="ss-stat-icon">&#9998;</span><span class="ss-stat-val">${inProgress}</span><span class="ss-stat-lbl">In Progress</span></div>
-        <div class="ss-stat ss-stat-new"><span class="ss-stat-icon">&#9675;</span><span class="ss-stat-val">${total - mastered - inProgress}</span><span class="ss-stat-lbl">Not Started</span></div>
-      </div>`;
+      <img class="ss-mascot" src="Kiwi Mascots/Kiwi-Medal.png" alt="Kiwi mascot" />`;
   }
 
   function updateBadgePill(badgeId, state) {
@@ -1110,14 +1183,14 @@
     const total    = badge.skills.length;
     const allDone  = mastered === total;
     const pct      = total > 0 ? Math.round((mastered / total) * 100) : 0;
-    const c        = BADGE_COLORS[badgeId] || { bg: 'var(--accent-soft)', fg: 'var(--accent)', bar: 'var(--accent)' };
+    const meta     = BADGE_META[badgeId] || { color: 'var(--accent)', soft: 'var(--accent-soft)', level: 1 };
     const pill = document.getElementById(`bpill-${badgeId}`);
     const sub  = document.getElementById(`bsub-${badgeId}`);
     if (pill) {
       pill.innerHTML = allDone ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' : `${mastered}/${total}`;
       pill.classList.toggle('pill-done', allDone);
-      pill.style.background = allDone ? '' : c.bg;
-      pill.style.color = allDone ? '' : c.fg;
+      pill.style.background = allDone ? '' : meta.soft;
+      pill.style.color = allDone ? '' : meta.color;
     }
     if (sub)  { sub.textContent  = `${mastered} of ${total} mastered`; }
     // Update progress bar
@@ -1191,21 +1264,18 @@
           </div>
           <svg class="ws-chevron${collapsed ? ' collapsed' : ''}" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
-        <div class="ws-list" id="ws-list" style="${collapsed ? 'max-height:0;overflow:hidden;' : ''}">${listHTML}</div>
+        <div class="ws-list" id="ws-list" style="${collapsed ? 'max-height:0;' : ''}"><div class="ws-list-inner">${listHTML}</div></div>
       </div>`;
   }
 
   // ============================================================
-  // DASHBOARD — fully dynamic, driven by localStorage data
+  // SHARED STUDENT HEADER — shown on all pages
   // ============================================================
-  function renderDashboard() {
-    const el = document.getElementById('dash-content');
+  function renderStudentHeader() {
+    const el = document.getElementById('student-header');
     if (!el) return;
 
     const state = loadSkillsState();
-    let html = '';
-
-    // --- 1. Progress Stats ---
     let total = 0, mastered = 0, workingOn = 0, badgesComplete = 0;
     SKILL_GROUPS.forEach(g => g.badges.forEach(b => {
       let bMastered = 0;
@@ -1217,181 +1287,144 @@
       });
       if (bMastered === b.skills.length) badgesComplete++;
     }));
-    const pct = total > 0 ? Math.round((mastered / total) * 100) : 0;
 
-    html += `
-      <div class="dash-hero">
-        <span class="dash-hero-emoji">&#10052;</span>
-        <div class="dash-hero-top">
-          <div>
-            <p class="dash-greeting">Kia ora, Phoebe</p>
-            <h1 class="dash-title">Ready to skate?</h1>
-          </div>
-        </div>
-        <div class="dash-hero-progress">
-          <div class="dp-pct-ring">
-            <svg viewBox="0 0 80 80" width="80" height="80">
-              <circle cx="40" cy="40" r="34" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="6"/>
-              <circle cx="40" cy="40" r="34" fill="none" stroke="white" stroke-width="6" stroke-linecap="round"
-                stroke-dasharray="${Math.round(2 * Math.PI * 34)}" stroke-dashoffset="${Math.round(2 * Math.PI * 34 * (1 - pct / 100))}"
-                transform="rotate(-90 40 40)"/>
-            </svg>
-            <span class="dp-pct-text">${pct}%</span>
-          </div>
-          <div class="dp-stats">
-            <div class="dp-stat"><span class="dp-stat-val">${mastered}</span><span class="dp-stat-lbl">Mastered</span></div>
-            <div class="dp-stat"><span class="dp-stat-val">${workingOn}</span><span class="dp-stat-lbl">Working On</span></div>
-            <div class="dp-stat"><span class="dp-stat-val">${badgesComplete}<span class="dp-stat-sub">/${ALL_BADGES.length}</span></span><span class="dp-stat-lbl">Badges</span></div>
-          </div>
+    let highestBadge = null;
+    for (const group of SKILL_GROUPS) {
+      for (const badge of group.badges) {
+        if (countMastered(badge, state) === badge.skills.length) highestBadge = badge;
+      }
+    }
+    const levelText = highestBadge ? highestBadge.name.replace(' Badge', '') : 'Getting Started';
+    const ICON_MASTERED = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent2)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`;
+    const ICON_WORKING = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent2)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
+    const ICON_BADGES = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent2)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"/></svg>`;
+
+    el.innerHTML = `
+      <button class="student-header-menu" aria-label="Menu">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+      <div class="student-header-info">
+        <span class="student-header-name">Phoebe Rolfe</span>
+        <span class="student-header-level">${levelText}</span>
+        <div class="student-header-metrics">
+          <div class="dsm-item">${ICON_MASTERED}<span class="dsm-val">${mastered}</span><span class="dsm-label">Mastered</span></div>
+          <div class="dsm-item">${ICON_WORKING}<span class="dsm-val">${workingOn}</span><span class="dsm-label">Working On</span></div>
+          <div class="dsm-item">${ICON_BADGES}<span class="dsm-val">${badgesComplete}/${ALL_BADGES.length}</span><span class="dsm-label">Badges</span></div>
         </div>
       </div>`;
+  }
 
-    // --- 2. Next Badge ---
+  // ============================================================
+  // DASHBOARD — fully dynamic, driven by localStorage data
+  // ============================================================
+  function renderDashboard() {
+    const el = document.getElementById('dash-content');
+    if (!el) return;
+
+    const state = loadSkillsState();
+
+    // --- Next Badge (computed for hero subtitle) ---
     let nextBadge = null, nextMastered = 0;
-    outer: for (const group of SKILL_GROUPS) {
+    for (const group of SKILL_GROUPS) {
       for (const badge of group.badges) {
         const m = countMastered(badge, state);
-        if (m < badge.skills.length) { nextBadge = badge; nextMastered = m; break outer; }
+        if (m < badge.skills.length) { nextBadge = badge; nextMastered = m; break; }
+      }
+      if (nextBadge) break;
+    }
+    const skillsRemaining = nextBadge ? nextBadge.skills.length - nextMastered : 0;
+    const heroSubtitle = nextBadge
+      ? `You're <strong>${skillsRemaining} skill${skillsRemaining !== 1 ? 's' : ''}</strong> away from the <strong>${nextBadge.name}</strong>`
+      : `You've mastered all badges!`;
+
+    let html = `
+      <div class="dash-hero">
+        <div class="dash-hero-text">
+          <div class="dash-hero-title">Keep it up!</div>
+          <div class="dash-hero-subtitle">${heroSubtitle}</div>
+        </div>
+        <img class="dash-hero-mascot" src="Kiwi Mascots/Kiwi-Clipboard.png" alt="Kiwi mascot" />
+      </div>`;
+
+    // --- Continue where you left off ---
+    const lastEdit = loadLastEdit();
+    if (lastEdit) {
+      const leBadge = ALL_BADGES.find(b => b.id === lastEdit.badgeId);
+      if (leBadge) {
+        const leIdx = lastEdit.skillIdx;
+        const leSkillName = typeof leIdx === 'number' ? leBadge.skills[leIdx] : null;
+        if (leSkillName) {
+          const leData = getSkillData(state, lastEdit.badgeId, leIdx);
+          const leStars = [1,2,3].map(n => `<span class="dw-star${leData.stars >= n ? ' filled' : ''}">★</span>`).join('');
+          html += `
+            <div class="dash-continue" data-badge="${lastEdit.badgeId}" data-skill="${leIdx}">
+              <div class="dc-left">
+                <span class="dc-label">Continue Skill</span>
+                <span class="dc-skill-name">${leSkillName}</span>
+                <span class="dc-badge">${leBadge.name}</span>
+              </div>
+              <div class="dc-right">
+                <span class="dc-stars">${leStars}</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-2)" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+              </div>
+            </div>`;
+        }
       }
     }
-    if (nextBadge) {
-      const nbPct = Math.round((nextMastered / nextBadge.skills.length) * 100);
-      const nc = BADGE_COLORS[nextBadge.id] || { bg: 'var(--accent-soft)', bar: 'var(--accent)' };
-      html += `
-        <div class="card dash-next-badge">
-          <div class="dnb-top">
-            <span class="dnb-icon" style="background:${nc.bg}">${nextBadge.icon}</span>
-            <div class="dnb-info">
-              <span class="dnb-label">Next Badge</span>
-              <span class="dnb-name">${nextBadge.name}</span>
-            </div>
-            <span class="dnb-frac">${nextMastered}/${nextBadge.skills.length}</span>
-          </div>
-          <div class="progress-bar-wrap"><div class="progress-bar" style="width:${nbPct}%;background:${nc.bar}"></div></div>
-        </div>`;
-    }
 
-    // --- 3. Pinned & Recent Workouts ---
+    // --- Pinned & Recent Workouts (reuse saved-workout-tile style) ---
     const workouts = loadWorkouts();
     const pinnedWorkouts = workouts.filter(w => w.starred);
-    if (pinnedWorkouts.length > 0) {
-      const pHTML = pinnedWorkouts.map(w => {
-        const mins = totalWorkoutMins(w.items);
-        return `
-          <div class="dw-workout" data-workout-id="${w.id}">
-            <div class="dw-workout-info">
-              <span class="dw-workout-name"><svg class="dw-pinned-star" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg> ${w.name}</span>
-              <span class="dw-workout-meta">${w.items.length} skill${w.items.length !== 1 ? 's' : ''} &middot; ${mins} min</span>
-            </div>
-            <svg class="dw-workout-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
-          </div>`;
-      }).join('');
-      html += `<div class="section-label">Pinned Workouts</div><div class="card dash-workouts-card">${pHTML}</div>`;
-    }
     const recentUnpinned = workouts.filter(w => !w.starred).slice(0, 3);
-    if (recentUnpinned.length > 0) {
-      html += `<div class="section-label">Recent Workouts</div>`;
-      const wHTML = recentUnpinned.map(w => {
-        const mins = totalWorkoutMins(w.items);
-        return `
-          <div class="dw-workout" data-workout-id="${w.id}">
-            <div class="dw-workout-info">
-              <span class="dw-workout-name">${w.name}</span>
-              <span class="dw-workout-meta">${w.items.length} skill${w.items.length !== 1 ? 's' : ''} &middot; ${mins} min</span>
+    const STAR_FILLED_SM = `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+    const SKILLS_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--accent2)" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>`;
+    const CAL_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--accent2)" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`;
+    const buildDashWorkoutCard = (w) => {
+      const mins = totalWorkoutMins(w.items);
+      const dateStr = new Date(w.date).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' });
+      const skillCount = w.items.length;
+      const skillPreview = w.items.slice(0, 3).map(i => i.skillName.split(/[:(]/)[0].trim()).join(', ');
+      return `
+        <div class="saved-workout-tile" data-workout-id="${w.id}">
+          <div class="swt-left">
+            <div class="swt-name">${w.starred ? STAR_FILLED_SM + ' ' : ''}${w.name}</div>
+            <div class="swt-meta">
+              <span class="dw-meta-item">${SKILLS_ICON} ${skillCount} skill${skillCount !== 1 ? 's' : ''}</span>
+              <span class="dw-meta-item">${CAL_ICON} ${dateStr}</span>
             </div>
-            <svg class="dw-workout-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
-          </div>`;
-      }).join('');
-      html += `<div class="card dash-workouts-card">${wHTML}</div>`;
-    } else if (workouts.length === 0) {
-      html += `<div class="section-label">Recent Workouts</div>`;
-      html += `<div class="card dash-empty-card"><span class="dash-empty-text">No workouts yet. Tap Workouts to create one!</span></div>`;
-    }
-
-    // --- 4. Working On Skills (collapsible, after workouts) ---
-    const workingItems = [];
-    SKILL_GROUPS.forEach(g => g.badges.forEach(badge => {
-      badge.skills.forEach((skillName, i) => {
-        if (getSkillData(state, badge.id, i).working) {
-          workingItems.push({ badge, skillName, idx: i, isTP: false });
-        }
-      });
-      (badge.tpSkills || []).forEach((skillName, i) => {
-        const tpIdx = 'tp:' + i;
-        if (getSkillData(state, badge.id, tpIdx).working) {
-          workingItems.push({ badge, skillName, idx: tpIdx, isTP: true });
-        }
-      });
-    }));
-    loadCustomSkills().forEach(cs => {
-      if (getSkillData(state, '_custom', cs.id).working) {
-        workingItems.push({ badge: { id: '_custom', name: 'Custom Skills' }, skillName: cs.name, idx: cs.id, isTP: false });
-      }
-    });
-
-    if (workingItems.length > 0) {
-      const cs = loadCollapseState();
-      const dwCollapsed = cs['_dash_working'] !== false; // collapsed by default
-      const itemsHTML = workingItems.map(({ badge, skillName, idx, isTP }) => {
-        const stars = getSkillData(state, badge.id, idx).stars;
-        const rightHTML = isTP
-          ? '<span class="sk-tp-tag">TP</span>'
-          : [1,2,3].map(n => `<span class="dw-star${stars >= n ? ' filled' : ''}">★</span>`).join('');
-        return `
-          <div class="dw-item" data-badge="${badge.id}" data-skill="${idx}">
-            <div class="dw-item-info">
-              <span class="dw-item-name">${skillName}</span>
-              <span class="dw-item-badge">${badge.name}${isTP ? ' — TP' : ''}</span>
-            </div>
-            <span class="dw-stars">${rightHTML}</span>
-            <span class="sr-bookmark active">${BOOKMARK_SVG}</span>
-          </div>`;
-      }).join('');
-      html += `
-        <div class="section-label">Working On <span class="section-label-count">${workingItems.length}</span></div>
-        <div class="card dash-working-card">
-          <button class="dw-collapse-btn" id="dw-working-toggle" type="button">
-            <span>${dwCollapsed ? 'Show all' : 'Hide'}</span>
-            <svg class="dw-collapse-chevron${dwCollapsed ? '' : ' open'}" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
-          </button>
-          <div class="dw-working-list" id="dw-working-list" style="${dwCollapsed ? 'max-height:0;overflow:hidden;' : ''}">${itemsHTML}</div>
+            ${skillPreview ? `<div class="swt-skills">${skillPreview}${w.items.length > 3 ? ' …' : ''}</div>` : ''}
+          </div>
+          <div class="swt-right">
+            <span class="swt-dur-pill">${mins} min</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="swt-chevron"><polyline points="9 18 15 12 9 6"/></svg>
+          </div>
         </div>`;
+    };
+    if (pinnedWorkouts.length > 0) {
+      html += `<div class="dash-section-title">Pinned Workouts</div>`;
+      html += pinnedWorkouts.map(buildDashWorkoutCard).join('');
+    }
+    if (recentUnpinned.length > 0) {
+      html += `<div class="dash-section-title">Recent Workouts</div>`;
+      html += recentUnpinned.map(buildDashWorkoutCard).join('');
+    } else if (workouts.length === 0) {
+      html += `<div class="dash-section-title">Recent Workouts</div>`;
+      html += `<p class="dash-empty-text">No workouts yet. Tap Workouts to create one!</p>`;
     }
 
     el.innerHTML = html;
 
     // --- Event delegation for dashboard ---
     el.onclick = e => {
-      // Working On collapse toggle
-      const toggleBtn = e.target.closest('#dw-working-toggle');
-      if (toggleBtn) {
-        const list = document.getElementById('dw-working-list');
-        const cs = loadCollapseState();
-        const isCollapsed = cs['_dash_working'] !== false;
-        if (isCollapsed) {
-          list.style.maxHeight = list.scrollHeight + 'px';
-          list.style.overflow = '';
-          toggleBtn.querySelector('span').textContent = 'Hide';
-          toggleBtn.querySelector('svg').classList.add('open');
-          cs['_dash_working'] = false;
-        } else {
-          list.style.maxHeight = list.scrollHeight + 'px';
-          requestAnimationFrame(() => { list.style.maxHeight = '0'; list.style.overflow = 'hidden'; });
-          toggleBtn.querySelector('span').textContent = 'Show all';
-          toggleBtn.querySelector('svg').classList.remove('open');
-          cs['_dash_working'] = true;
-        }
-        saveCollapseState(cs);
-        return;
-      }
-      // Working On skill tap → open skill detail
-      const dwItem = e.target.closest('.dw-item');
-      if (dwItem) {
-        showSkillDetail(dwItem.dataset.badge, +dwItem.dataset.skill);
+      // Continue section tap → open skill detail
+      const contItem = e.target.closest('.dash-continue');
+      if (contItem) {
+        const idx = contItem.dataset.skill;
+        showSkillDetail(contItem.dataset.badge, idx.includes(':') ? idx : +idx);
         return;
       }
       // Workout tap → open workout detail
-      const wkItem = e.target.closest('.dw-workout');
+      const wkItem = e.target.closest('.saved-workout-tile');
       if (wkItem) {
         const entry = loadWorkouts().find(w => w.id === +wkItem.dataset.workoutId);
         if (entry) showWorkoutDetail(entry);
@@ -1429,6 +1462,25 @@
     if (_sdOnBack) { const cb = _sdOnBack; _sdOnBack = null; cb(); }
   }
 
+  function buildNoteHTML(n) {
+    const dateStr = new Date(n.date).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric' });
+    const escaped = n.text.replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
+    return `
+      <div class="sd-note" data-note-id="${n.id}">
+        <span class="sd-note-date">${dateStr}</span>
+        <div class="sd-note-text">${escaped}</div>
+        <div class="sd-note-footer">
+          <button class="sd-note-action sd-note-edit" data-note-id="${n.id}" type="button">Edit</button>
+          <button class="sd-note-action sd-note-delete" data-note-id="${n.id}" type="button">Delete</button>
+        </div>
+      </div>`;
+  }
+
+  function buildNotesListHTML(notes) {
+    if (notes.length === 0) return '';
+    return notes.map(buildNoteHTML).join('');
+  }
+
   function showSkillDetail(badgeId, idx, onBack) {
     _sdOnBack = onBack || null;
     const isCustom = badgeId === '_custom';
@@ -1463,20 +1515,7 @@
 
     const searchTerm = encodeURIComponent(`how to ${skillName} figure skating`);
 
-    const notesHTML = notes.length > 0
-      ? notes.map(n => {
-          const dateStr = new Date(n.date).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric' });
-          const escaped = n.text.replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
-          return `
-            <div class="sd-note" data-note-id="${n.id}">
-              <div class="sd-note-text">${escaped}</div>
-              <div class="sd-note-footer">
-                <span class="sd-note-date">${dateStr}</span>
-                <button class="sd-note-delete" data-note-id="${n.id}" type="button">Delete</button>
-              </div>
-            </div>`;
-        }).join('')
-      : '<div class="sd-notes-empty">No notes yet. Add coaching tips, exercises, or reminders below.</div>';
+    const notesHTML = buildNotesListHTML(notes);
 
     const showStars = !isTP && !isCustom;
     const masteredAt = showStars ? getSkillData(state, badgeId, idx).masteredAt : null;
@@ -1504,11 +1543,13 @@
       </div>
       <div class="sd-section">
         <div class="sd-section-label">Notes & Coaching Tips</div>
-        <div class="sd-note-input-wrap">
-          <textarea class="sd-note-input" id="sd-note-input" placeholder="Add a note (coaching tip, exercise, reminder...)" rows="3"></textarea>
-          <button class="sd-note-add" id="sd-note-add" type="button">Add Note</button>
+        <div class="sd-notes-card">
+          <div class="sd-note-input-wrap">
+            <textarea class="sd-note-input" id="sd-note-input" placeholder="Add a note (coaching tip, exercise, reminder...)" rows="3"></textarea>
+            <button class="sd-note-add" id="sd-note-add" type="button">Add Note</button>
+          </div>
+          <div class="sd-notes-list" id="sd-notes-list" data-badge="${badgeId}" data-skill="${idx}">${notesHTML}</div>
         </div>
-        <div class="sd-notes-list" id="sd-notes-list" data-badge="${badgeId}" data-skill="${idx}">${notesHTML}</div>
       </div>
       ${isCustom ? `<div class="sd-section sd-delete-section">
         <button class="sd-delete-btn" id="sd-delete-custom" type="button">Delete Custom Skill</button>
@@ -1566,7 +1607,7 @@
         refreshSkillRow(badgeId, idx);
         updateBadgePill(badgeId, st);
         updateSummaryCard(st);
-        renderDashboard();
+        renderStudentHeader(); renderDashboard();
         return;
       }
       // Working toggle
@@ -1590,6 +1631,44 @@
         refreshSkillRow(badgeId, idx);
         return;
       }
+      // Edit note
+      const editBtn = e.target.closest('.sd-note-edit');
+      if (editBtn) {
+        const noteId = +editBtn.dataset.noteId;
+        const noteEl = editBtn.closest('.sd-note');
+        const notes = getSkillNotes(badgeId, idx);
+        const note = notes.find(n => n.id === noteId);
+        if (!note || !noteEl) return;
+        noteEl.innerHTML = `
+          <textarea class="sd-note-edit-input" id="sd-note-edit-${noteId}">${note.text.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</textarea>
+          <div class="sd-note-edit-actions">
+            <button class="sd-note-edit-cancel" data-note-id="${noteId}" type="button">Cancel</button>
+            <button class="sd-note-edit-save" data-note-id="${noteId}" type="button">Save</button>
+          </div>`;
+        const textarea = noteEl.querySelector('.sd-note-edit-input');
+        textarea.focus();
+        textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+        return;
+      }
+      // Save edited note
+      const saveBtn = e.target.closest('.sd-note-edit-save');
+      if (saveBtn) {
+        const noteId = +saveBtn.dataset.noteId;
+        const noteEl = saveBtn.closest('.sd-note');
+        const textarea = noteEl.querySelector('.sd-note-edit-input');
+        const newText = textarea.value.trim();
+        if (!newText) return;
+        editSkillNote(badgeId, idx, noteId, newText);
+        refreshNotesInDetail(badgeId, idx);
+        refreshSkillRow(badgeId, idx);
+        return;
+      }
+      // Cancel edit
+      const cancelBtn = e.target.closest('.sd-note-edit-cancel');
+      if (cancelBtn) {
+        refreshNotesInDetail(badgeId, idx);
+        return;
+      }
       // Delete note
       const delBtn = e.target.closest('.sd-note-delete');
       if (delBtn) {
@@ -1605,7 +1684,7 @@
           overlay.classList.remove('open');
           renderCustomSkills();
           renderWorkingSection(loadSkillsState());
-          renderDashboard();
+          renderStudentHeader(); renderDashboard();
         }
         return;
       }
@@ -1615,23 +1694,7 @@
   function refreshNotesInDetail(badgeId, idx) {
     const notesList = document.getElementById('sd-notes-list');
     if (!notesList) return;
-    const notes = getSkillNotes(badgeId, idx);
-    if (notes.length === 0) {
-      notesList.innerHTML = '<div class="sd-notes-empty">No notes yet. Add coaching tips, exercises, or reminders below.</div>';
-      return;
-    }
-    notesList.innerHTML = notes.map(n => {
-      const dateStr = new Date(n.date).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric' });
-      const escaped = n.text.replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
-      return `
-        <div class="sd-note" data-note-id="${n.id}">
-          <div class="sd-note-text">${escaped}</div>
-          <div class="sd-note-footer">
-            <span class="sd-note-date">${dateStr}</span>
-            <button class="sd-note-delete" data-note-id="${n.id}" type="button">Delete</button>
-          </div>
-        </div>`;
-    }).join('');
+    notesList.innerHTML = buildNotesListHTML(getSkillNotes(badgeId, idx));
   }
 
   function refreshSkillRow(badgeId, idx) {
@@ -1672,7 +1735,7 @@
 
     renderWorkingSection(state);
     updateSummaryCard(state);
-    renderDashboard();
+    renderStudentHeader(); renderDashboard();
   }
 
   // ============================================================
@@ -1757,7 +1820,7 @@
     updateSummaryCard(state);
     renderWorkingSection(state);
     renderCustomSkills();
-    renderDashboard();
+    renderStudentHeader(); renderDashboard();
 
     if (_skillsInited) return;
     _skillsInited = true;
