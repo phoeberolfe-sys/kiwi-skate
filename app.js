@@ -21,76 +21,127 @@
   new MutationObserver(updateThemeColor).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
 
   // ============================================================
-  // SUPABASE — Sync layer
+  // FIREBASE FIRESTORE — Sync layer
   // ============================================================
-  const SUPABASE_URL = 'https://xexjtcsdoipligkwigwt.supabase.co';
-  const SUPABASE_KEY = 'sb_publishable_osMoyj4jCA99IFs_eqewyg_eq7Aains';
-  const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+  const firebaseConfig = {
+    apiKey: "AIzaSyBNn57Z1X4Q8PLrPA2Vc1mBAT12gIEe9wU",
+    authDomain: "kiwiskate-6a738.firebaseapp.com",
+    projectId: "kiwiskate-6a738",
+    storageBucket: "kiwiskate-6a738.firebasestorage.app",
+    messagingSenderId: "140826943154",
+    appId: "1:140826943154:web:2c2a72e70c87069e0233ab"
+  };
+  const fbReady = !!(window.firebase && window.firebase.initializeApp);
+  if (fbReady) { firebase.initializeApp(firebaseConfig); }
+  const db = fbReady ? firebase.firestore() : null;
+  if (db) {
+    db.enablePersistence({ synchronizeTabs: false })
+      .catch(err => console.warn('Firestore persistence unavailable:', err && err.code));
+  }
 
-  // Write to Supabase in the background (fire-and-forget)
+  const SYNC_KEYS = [
+    'kiwiskate-workouts-v2',
+    'kiwiskate-skills-v1',
+    'kiwiskate-collapse-v1',
+    'kiwiskate-last-edit-v1',
+    'kiwiskate-notes-v1',
+    'kiwiskate-custom-skills-v1'
+  ];
+  const TIMESTAMPS_KEY = 'kiwiskate-sync-timestamps-v1';
+
+  function loadTimestamps() {
+    try { return JSON.parse(localStorage.getItem(TIMESTAMPS_KEY)) || {}; } catch { return {}; }
+  }
+  function getLocalTimestamp(key) { return loadTimestamps()[key] || null; }
+  function setLocalTimestamp(key, iso) {
+    const ts = loadTimestamps();
+    ts[key] = iso;
+    localStorage.setItem(TIMESTAMPS_KEY, JSON.stringify(ts));
+  }
+
+  // Write to Firestore in the background (fire-and-forget). Stamps local timestamp BEFORE the
+  // network write so a failed write still leaves an accurate "freshness" marker locally.
   function syncToCloud(key, value) {
-    if (!sb) return;
-    sb.from('app_data').upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: 'key' })
-      .then(({ error }) => { if (error) console.warn('Sync write failed:', key, error.message); });
+    if (!db) return;
+    const nowIso = new Date().toISOString();
+    setLocalTimestamp(key, nowIso);
+    db.collection('kiwiskate').doc(key).set({
+      value: value,
+      updated_at: firebase.firestore.FieldValue.serverTimestamp(),
+      updated_at_iso: nowIso
+    }).catch(err => console.warn('Sync write failed:', key, err && err.message));
   }
 
-  // Pull all data from Supabase and overwrite localStorage, then refresh UI
+  // Pull each key from Firestore, MERGE with local (newer-wins per key), refresh UI if anything
+  // pulled down. Never blind-overwrites local — this fixes the historical Supabase bug where a
+  // stale cloud destroyed fresh local edits.
   async function syncFromCloud() {
-    if (!sb) return;
-    try {
-      const { data, error } = await sb.from('app_data').select('key, value');
-      if (error) { console.warn('Sync read failed:', error.message); return; }
-      if (!data || data.length === 0) {
-        // First time: push current localStorage up to Supabase
-        await pushAllToCloud();
-        return;
+    if (!db) return;
+    let changed = false;
+    for (const key of SYNC_KEYS) {
+      let snap;
+      try {
+        snap = await db.collection('kiwiskate').doc(key).get();
+      } catch (e) {
+        console.warn('Sync read failed:', key, e && e.message);
+        continue;
       }
-      let changed = false;
-      data.forEach(row => {
-        const current = localStorage.getItem(row.key);
-        const remote = JSON.stringify(row.value);
-        if (current !== remote) {
-          localStorage.setItem(row.key, remote);
-          changed = true;
-        }
-      });
-      if (changed) {
-        // Re-render UI with synced data (don't call initSkills — would stack duplicate listeners)
-        const st = loadSkillsState();
-        renderStudentHeader(); renderDashboard();
-        renderWorkouts();
-        updateSummaryCard(st);
-        renderWorkingSection(st);
-        renderCustomSkills();
-        const list = document.getElementById('skills-list');
-        if (list) {
-          const collapse = loadCollapseState();
-          let html = '';
-          SKILL_GROUPS.forEach(group => {
-            html += `<div class="section-label">${group.label}</div>`;
-            group.badges.forEach(badge => { html += buildBadgeSectionHTML(badge, st, collapse); });
-          });
-          list.innerHTML = html;
-        }
-      }
-    } catch (e) { console.warn('Sync error:', e); }
-  }
+      const localRaw  = localStorage.getItem(key);
+      const localTs   = getLocalTimestamp(key);
+      const remote    = snap.exists ? snap.data() : null;
+      const remoteVal = remote ? remote.value : null;
+      const remoteTs  = remote ? (remote.updated_at_iso || null) : null;
 
-  // Push all current localStorage data to Supabase (first-time setup)
-  async function pushAllToCloud() {
-    if (!sb) return;
-    const keys = [
-      'kiwiskate-workouts-v2', 'kiwiskate-skills-v1',
-      'kiwiskate-collapse-v1', 'kiwiskate-last-edit-v1', 'kiwiskate-notes-v1',
-      'kiwiskate-custom-skills-v1'
-    ];
-    for (const key of keys) {
-      const raw = localStorage.getItem(key);
-      if (raw) {
-        try {
-          const value = JSON.parse(raw);
-          await sb.from('app_data').upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: 'key' });
-        } catch (e) { /* skip invalid JSON */ }
+      if (!localRaw && !remote) continue;
+
+      if (localRaw && !remote) {
+        try { syncToCloud(key, JSON.parse(localRaw)); } catch {}
+        continue;
+      }
+
+      if (!localRaw && remote) {
+        localStorage.setItem(key, JSON.stringify(remoteVal));
+        if (remoteTs) setLocalTimestamp(key, remoteTs);
+        changed = true;
+        continue;
+      }
+
+      // Both exist. If we've never sync-stamped locally, prefer LOCAL — the phone's data may be
+      // fresher than a stale cloud (protects against the historical overwrite bug).
+      if (!localTs) {
+        try { syncToCloud(key, JSON.parse(localRaw)); } catch {}
+        continue;
+      }
+
+      if (remoteTs && localTs > remoteTs) {
+        try { syncToCloud(key, JSON.parse(localRaw)); } catch {}
+      } else if (remoteTs && remoteTs > localTs) {
+        localStorage.setItem(key, JSON.stringify(remoteVal));
+        setLocalTimestamp(key, remoteTs);
+        changed = true;
+      } else if (!remoteTs) {
+        // Remote has no timestamp — legacy row. Treat local as authoritative.
+        try { syncToCloud(key, JSON.parse(localRaw)); } catch {}
+      }
+    }
+
+    if (changed) {
+      // Re-render UI with synced data (don't call initSkills — would stack duplicate listeners)
+      const st = loadSkillsState();
+      renderStudentHeader(); renderDashboard();
+      renderWorkouts();
+      updateSummaryCard(st);
+      renderWorkingSection(st);
+      renderCustomSkills();
+      const list = document.getElementById('skills-list');
+      if (list) {
+        const collapse = loadCollapseState();
+        let html = '';
+        SKILL_GROUPS.forEach(group => {
+          html += `<div class="section-label">${group.label}</div>`;
+          group.badges.forEach(badge => { html += buildBadgeSectionHTML(badge, st, collapse); });
+        });
+        list.innerHTML = html;
       }
     }
   }
@@ -1977,7 +2028,7 @@
   initSkills();
   initWorkouts();
 
-  // Pull latest data from Supabase (runs in background, updates UI if anything changed)
+  // Pull latest data from Firestore (runs in background, merges newer-wins, updates UI if changed)
   syncFromCloud();
 
 })();
