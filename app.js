@@ -214,8 +214,12 @@
 
     let html = '';
 
-    // Continue last workout
-    const lastWorkout = saved[0];
+    // Continue last workout — the one most recently opened (falls back to creation date).
+    const lastWorkout = saved.reduce((max, w) => {
+      const wt = w.lastOpenedAt || w.date;
+      const mt = max ? (max.lastOpenedAt || max.date) : '';
+      return wt > mt ? w : max;
+    }, null);
     if (lastWorkout) {
       const lwDate = new Date(lastWorkout.date).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' });
       const lwMins = totalWorkoutMins(lastWorkout.items);
@@ -328,7 +332,19 @@
 
   let currentDetailId = null;
 
+  function bumpWorkoutOpened(id) {
+    const saved = loadWorkouts();
+    const w = saved.find(x => x.id === id);
+    if (!w) return;
+    w.lastOpenedAt = new Date().toISOString();
+    saveWorkouts(saved);
+    // Refresh the workouts list so "Continue Last Workout" reflects the new pick
+    // when the overlay is closed. Cheap re-render; overlay covers it while open.
+    renderWorkouts();
+  }
+
   function showWorkoutDetail(entry) {
+    bumpWorkoutOpened(entry.id);
     currentDetailId = entry.id;
     const overlay = document.getElementById('workout-detail-overlay');
     const titleEl = document.getElementById('wdo-title');
@@ -1087,16 +1103,31 @@
     if (all[key].length === 0) delete all[key];
     saveAllNotes(all);
   }
-  function editSkillNote(badgeId, idx, noteId, newText) {
+  function editSkillNote(badgeId, idx, noteId, newText, newDateIso) {
     const all = loadAllNotes();
     const key = notesKey(badgeId, idx);
     if (!all[key]) return;
     const note = all[key].find(n => n.id === noteId);
     if (note) {
       note.text = newText;
-      note.date = new Date().toISOString();
+      if (newDateIso) note.date = newDateIso;
     }
     saveAllNotes(all);
+  }
+
+  // Convert an ISO timestamp to the local YYYY-MM-DD that a <input type="date"> expects.
+  // Using .split('T')[0] gives the UTC date, which can be off-by-one from what the user
+  // sees via toLocaleDateString (morning NZ time = previous day UTC).
+  function isoToLocalDateInput(iso) {
+    const d = new Date(iso);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+  function localDateInputToIso(input) {
+    const [y, m, d] = input.split('-').map(Number);
+    return new Date(y, m - 1, d).toISOString();
   }
 
   // ============================================================
@@ -1351,8 +1382,16 @@
         if (d.stars === 3) { mastered++; bMastered++; }
         if (d.working) workingOn++;
       });
+      // Working On also counts Teaching Progression bookmarks; they don't affect mastery.
+      (b.tpSkills || []).forEach((_, i) => {
+        if (getSkillData(state, b.id, 'tp:' + i).working) workingOn++;
+      });
       if (bMastered === b.skills.length) badgesComplete++;
     }));
+    // Custom skills also count toward Working On.
+    loadCustomSkills().forEach(cs => {
+      if (getSkillData(state, '_custom', cs.id).working) workingOn++;
+    });
 
     let highestBadge = null;
     for (const group of SKILL_GROUPS) {
@@ -1571,6 +1610,15 @@
     const { stars, working } = getSkillData(state, badgeId, idx);
     const notes = getSkillNotes(badgeId, idx);
 
+    // Track this as the most recently opened assessed skill so the dashboard's
+    // "Continue Skill" tile reflects wherever you were last, not just the last
+    // time you toggled a star. TP/custom skills are excluded because the tile
+    // itself only renders assessed skills.
+    if (!isTP && !isCustom) {
+      saveLastEdit(badgeId, +idx, stars);
+      renderDashboard();
+    }
+
     const overlay = document.getElementById('skill-detail-overlay');
     overlay.querySelector('#sd-title').textContent = skillName;
     overlay.querySelector('#sd-badge-name').textContent = isCustom ? 'Custom Skills' : badge.name + (isTP ? ' — Teaching Progression' : '');
@@ -1703,8 +1751,13 @@
         const notes = getSkillNotes(badgeId, idx);
         const note = notes.find(n => n.id === noteId);
         if (!note || !noteEl) return;
+        const dateVal = isoToLocalDateInput(note.date);
         noteEl.innerHTML = `
           <textarea class="sd-note-edit-input" id="sd-note-edit-${noteId}">${note.text.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</textarea>
+          <div class="sd-note-edit-date-row">
+            <label class="sd-note-edit-date-label" for="sd-note-edit-date-${noteId}">Date</label>
+            <input type="date" class="sd-note-edit-date" id="sd-note-edit-date-${noteId}" value="${dateVal}" />
+          </div>
           <div class="sd-note-edit-actions">
             <button class="sd-note-edit-cancel" data-note-id="${noteId}" type="button">Cancel</button>
             <button class="sd-note-edit-save" data-note-id="${noteId}" type="button">Save</button>
@@ -1720,9 +1773,11 @@
         const noteId = +saveBtn.dataset.noteId;
         const noteEl = saveBtn.closest('.sd-note');
         const textarea = noteEl.querySelector('.sd-note-edit-input');
+        const dateInput = noteEl.querySelector('.sd-note-edit-date');
         const newText = textarea.value.trim();
         if (!newText) return;
-        editSkillNote(badgeId, idx, noteId, newText);
+        const newDateIso = dateInput && dateInput.value ? localDateInputToIso(dateInput.value) : null;
+        editSkillNote(badgeId, idx, noteId, newText, newDateIso);
         refreshNotesInDetail(badgeId, idx);
         refreshSkillRow(badgeId, idx);
         return;
@@ -1920,7 +1975,11 @@
         if (btn) { toggleWorking(btn.dataset.badge, btn.dataset.skill); return; }
 
         const item = e.target.closest('.ws-item');
-        if (item) { showSkillDetail(item.dataset.badge, +item.dataset.skill); return; }
+        if (item) {
+          const sk = item.dataset.skill;
+          showSkillDetail(item.dataset.badge, sk.startsWith('tp:') || sk.startsWith('custom:') ? sk : +sk);
+          return;
+        }
 
         if (e.target.closest('#ws-toggle-btn')) {
           const cs = loadCollapseState();

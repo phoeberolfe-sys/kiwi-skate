@@ -1880,6 +1880,28 @@ html, body {
   line-height: 1.6;
 }
 .sd-note-edit-input:focus { box-shadow: 0 0 0 2px var(--accent); }
+.sd-note-edit-date-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.sd-note-edit-date-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.sd-note-edit-date {
+  font-size: 12px;
+  font-family: inherit;
+  color: var(--text-2);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px 8px;
+  outline: none;
+}
+.sd-note-edit-date:focus { box-shadow: 0 0 0 2px var(--accent); border-color: var(--accent); }
 .sd-note-edit-actions {
   display: flex;
   justify-content: flex-end;
