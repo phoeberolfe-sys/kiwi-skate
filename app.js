@@ -1621,18 +1621,16 @@
         <button class="sd-delete-btn" id="sd-delete-custom" type="button">Delete Custom Skill</button>
       </div>` : ''}`;
 
-    // Mastery date change handler
-    const masteryInput = scrollEl.querySelector('#sd-mastery-input');
-    if (masteryInput) {
-      masteryInput.addEventListener('change', () => {
+    // Mastery date change handler — delegated on scrollEl so it survives the innerHTML
+    // rebuild that happens when a star tap re-renders the #sd-mastery-date block.
+    scrollEl.onchange = e => {
+      if (e.target && e.target.id === 'sd-mastery-input' && e.target.value) {
         const st = loadSkillsState();
         const d = ensureSkillEntry(st, badgeId, +idx);
-        if (masteryInput.value) {
-          d.masteredAt = new Date(masteryInput.value).toISOString();
-        }
+        d.masteredAt = new Date(e.target.value).toISOString();
         saveSkillsState(st);
-      });
-    }
+      }
+    };
 
     // Scroll to top
     scrollEl.scrollTop = 0;
